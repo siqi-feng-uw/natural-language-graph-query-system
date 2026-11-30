@@ -1,9 +1,29 @@
 # Waterloo Journey Agent
 
-The hosted home page prioritizes conversational journey planning. English and Chinese
-requests are interpreted by a bounded LLM tool call, merged into a session plan, and
-executed against real walking/driving routes and scheduled GRT transit data. Follow-up
-requests preserve unchanged endpoints and constraints. Place matches require confirmation.
+Plan trips in Waterloo using English or Chinese. The model extracts trip constraints.
+The server preserves them across follow-ups, checks route feasibility, and asks you
+to confirm place matches before routing.
+
+[Try the public demo](https://natural-language-graph-query-system.onrender.com)
+with: **Walk from Waterloo Public Library Main to University of Waterloo.**
+A sleeping Render instance may take extra time to start.
+
+- [Agent workflow](journey_agent.py) and [navigation API](navigation.py)
+- [Bilingual evaluation cases](data/journey-evaluation-cases.md) and [CI workflow](.github/workflows/platform.yml)
+- [Offline tests](tests/) and [Kubernetes configuration](ops/k8s/local.yaml)
+
+Run the offline Python suite with Python 3.12, Make, and a C++17 compiler:
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+make test
+```
+
+The suite requires no provider credentials. For the Redis integration test,
+provide a disposable Redis database through `TEST_REDIS_URL`. CI also runs
+the JavaScript geolocation check and the Docker build.
 
 ### Journey evaluation specification (design, pending measurement)
 
@@ -25,9 +45,6 @@ GitHub separately. Never approve secrets on unreviewed branches.
 
 ### Platform verification
 
-[Public demo](https://natural-language-graph-query-system.onrender.com). A sleeping
-Render instance may take extra time to start. The cold-start duration is unmeasured.
-
 ```text
 Browser → hosted.py → NavigationSession → versioned journey prompt → model
                            ↓                    ↓ extracted constraints
@@ -35,10 +52,9 @@ Browser → hosted.py → NavigationSession → versioned journey prompt → mod
                           /metrics → Prometheus → Grafana
 ```
 
-From a GitHub checkout that includes source.tar.gz, first unpack the legacy base
-without overwriting newer files (`tar -xkzf source.tar.gz`; existing-file warnings
-can be ignored; on GNU tar use `tar --skip-old-files -xzf source.tar.gz`).
-Install requirements, compile the C++ workers with `make`, then set PUBLIC_URL,
+Source files are tracked directly. Make and Docker extract the bundled GRT
+transit snapshots from `source.tar.gz`. Install requirements, compile the C++
+workers with `make`, then set PUBLIC_URL,
 GEOAPIFY_API_KEY, LLM_API_KEY and LLM_MODEL and run `python hosted.py`.
 Alternatively run `docker compose up --build` and open localhost:10000. Local
 Grafana is on port 3000. Set token price variables to enable USD estimates.

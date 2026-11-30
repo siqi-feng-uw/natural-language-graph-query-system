@@ -13,7 +13,6 @@ jobs:
       TEST_REDIS_URL: redis://localhost:6379/15
     steps:
       - uses: actions/checkout@v4
-      - run: if test -f source.tar.gz; then tar --skip-old-files -xzf source.tar.gz; fi
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
       - run: pip install -r requirements.txt ruff==0.11.13
@@ -27,7 +26,6 @@ jobs:
     environment: model-evaluation
     steps:
       - uses: actions/checkout@v4
-      - run: if test -f source.tar.gz; then tar --skip-old-files -xzf source.tar.gz; fi
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
       - run: pip install -r requirements.txt
@@ -80,7 +78,6 @@ jobs:
     needs: regression
     steps:
       - uses: actions/checkout@v4
-      - run: if test -f source.tar.gz; then tar --skip-old-files -xzf source.tar.gz; fi
       - uses: helm/kind-action@v1
         with: {cluster_name: journey-ci}
       - run: docker build -t journey:ci . && kind load docker-image journey:ci --name journey-ci
@@ -91,7 +88,6 @@ jobs:
     needs: regression
     steps:
       - uses: actions/checkout@v4
-      - run: if test -f source.tar.gz; then tar --skip-old-files -xzf source.tar.gz; fi
       - run: docker compose -f compose.yaml -f compose.benchmark.yaml up --build -d
       - uses: grafana/setup-k6-action@v1
       - name: Collect synthetic HTTP metrics
