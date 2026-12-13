@@ -25,7 +25,23 @@ The suite requires no provider credentials. For the Redis integration test,
 provide a disposable Redis database through `TEST_REDIS_URL`. CI also runs
 the JavaScript geolocation check and the Docker build.
 
-### Journey evaluation specification (design, pending measurement)
+### Journey constraint extraction
+
+GPT-4.1-mini, temperature 0, 30 bilingual cases × 3 calls each. Exact matches
+require all constraints to match the expected state after the update.
+
+| Run | Exact matches | Exceptions | Three-run agreement |
+| --- | ---: | ---: | ---: |
+| [v1](https://github.com/siqi-feng-uw/natural-language-graph-query-system/actions/runs/49142674669) | 57/90 (63.3%) | 21 | 19/30 |
+| [v2](https://github.com/siqi-feng-uw/natural-language-graph-query-system/actions/runs/49143195955) | 85/90 (94.4%) | 0 | 28/30 |
+
+V2 added strict tool schemas, local timestamp normalization and revised
+instructions. We used v1 errors to refine v2, so these are development-set
+results. Remaining errors concerned transfer preferences (3), mode comparison
+(1) and removal of a walking limit (1). These runs measure constraint extraction
+and state updates only. The separate release configuration check blocked deployment.
+
+### Decision rules
 
 For conditional driving, compare the fastest **feasible** transit duration in seconds
 with the user's threshold. At exactly 45 minutes retain transit; at 45 minutes and
@@ -71,7 +87,7 @@ replacement and an isolated CPU-load HPA check (at least three ready app replica
 from two). HPA used a local metrics server and an offline liveness-based readiness
 override; provider reachability was not part of that experiment.
 [Verification run](https://github.com/siqi-feng-uw/natural-language-graph-query-system/actions/runs/45896160461).
-The live extraction gate failed for missing provider configuration, so release was skipped.
+
 
 ![Grafana during simulated HTTP navigation traffic](reports/grafana-synthetic.png)
 
