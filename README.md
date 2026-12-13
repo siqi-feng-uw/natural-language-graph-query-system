@@ -5,7 +5,7 @@ it takes over 45 minutes, check driving too.” Then change the limit in Chinese
 with “改成半小时”. The agent keeps the destination, checks transit schedules
 and calls driving directions only when the condition is met.
 
-[Model comparison](#independent-model-comparison) · [Architecture](#platform-verification) · [Deployment checks](https://github.com/siqi-feng-uw/natural-language-graph-query-system/actions/runs/49146938744)
+[Model comparison](#independent-model-comparison) · [Architecture](#platform-verification) · [Deployment checks](https://github.com/siqi-feng-uw/waterloo-journey-agent/actions/runs/49146938744)
 
 On 20 held-out requests repeated three times, GPT-5.4-mini matched 59/60
 expected plans with 1.24 s P95 model latency. The server checks route
@@ -39,8 +39,8 @@ require all constraints to match the expected state after the update.
 
 | Run | Exact matches | Exceptions | Three-run agreement |
 | --- | ---: | ---: | ---: |
-| [v1](https://github.com/siqi-feng-uw/natural-language-graph-query-system/actions/runs/49142674669) | 57/90 (63.3%) | 21 | 19/30 |
-| [v2](https://github.com/siqi-feng-uw/natural-language-graph-query-system/actions/runs/49143195955) | 85/90 (94.4%) | 0 | 28/30 |
+| [v1](https://github.com/siqi-feng-uw/waterloo-journey-agent/actions/runs/49142674669) | 57/90 (63.3%) | 21 | 19/30 |
+| [v2](https://github.com/siqi-feng-uw/waterloo-journey-agent/actions/runs/49143195955) | 85/90 (94.4%) | 0 | 28/30 |
 
 V2 added strict tool schemas, local timestamp normalization and revised
 instructions. We used v1 errors to refine v2, so these are development-set
@@ -51,7 +51,7 @@ and state updates only. The separate release configuration check blocked deploym
 ### Independent model comparison
 
 [20 new requests](data/journey-holdout.json) × 3 calls per model, frozen at
-`1f32256` before the [paired evaluation](https://github.com/siqi-feng-uw/natural-language-graph-query-system/actions/runs/49149216923).
+`1f32256` before the [paired evaluation](https://github.com/siqi-feng-uw/waterloo-journey-agent/actions/runs/49149216923).
 Both used journey-v2 and provider sampling defaults. Six follow-ups used a
 fixed prior state. Each trial checks the full merged plan including clarification.
 
@@ -113,7 +113,7 @@ GitHub Actions also passed Docker build, real Redis regression tests, kind pod
 replacement and an isolated CPU-load HPA check (at least three ready app replicas
 from two). HPA used a local metrics server and an offline liveness-based readiness
 override; provider reachability was not part of that experiment.
-[Verification run](https://github.com/siqi-feng-uw/natural-language-graph-query-system/actions/runs/45896160461).
+[Verification run](https://github.com/siqi-feng-uw/waterloo-journey-agent/actions/runs/45896160461).
 
 
 ![Grafana during simulated HTTP navigation traffic](reports/grafana-synthetic.png)
