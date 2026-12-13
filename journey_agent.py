@@ -7,12 +7,26 @@ from transit import TransitPlanner,departure,now_local,TZ,stamp
 
 from pathlib import Path
 
-PROMPT_VERSION='journey-v1'
+PROMPT_VERSION='journey-v2'
 PROMPT=(Path(__file__).parent/'prompts'/(PROMPT_VERSION+'.txt')).read_text().strip()
 
 DEFAULT={'modes':['transit'],'time_kind':'depart','time':'now','max_walk_minutes':None,'max_transfers':2,'avoid_rail':False,'preference':'fastest','fallback_drive_over_minutes':None}
 FIELDS={'origin':{'type':['string','null']},'destination':{'type':['string','null']},'modes':{'type':['array','null'],'items':{'type':'string','enum':['walk','drive','transit']}},'time_kind':{'type':['string','null'],'enum':['depart','arrive',None]},'time':{'type':['string','null']},'max_walk_minutes':{'type':['number','null']},'max_transfers':{'type':['integer','null']},'avoid_rail':{'type':['boolean','null']},'preference':{'type':['string','null'],'enum':['fastest','least_walking','fewest_transfers','shortest',None]},'fallback_drive_over_minutes':{'type':['number','null']},'clear':{'type':'array','items':{'type':'string','enum':list(DEFAULT)}},'select_option':{'type':['integer','null']},'question':{'type':['string','null']}}
-TOOL={'type':'function','function':{'name':'update_journey','description':'Update explicit journey requirements, select an existing option, or ask a necessary clarification. Server tools execute and verify the requested plan.','parameters':{'type':'object','properties':FIELDS,'required':list(FIELDS),'additionalProperties':False}}}
+TOOL={'type':'function','function':{'strict':True,'name':'update_journey','description':'Update explicit journey requirements, select an existing option, or ask a necessary clarification. Server tools execute and verify the requested plan.','parameters':{'type':'object','properties':FIELDS,'required':list(FIELDS),'additionalProperties':False}}}
+
+def local_minute(value):
+    """Accept equivalent minute timestamps without changing local wall time."""
+    try:
+        dt = datetime.fromisoformat(value)
+        if 'T' not in value or dt.second or dt.microsecond:
+            raise ValueError()
+        local = dt.replace(tzinfo=None)
+        if dt.tzinfo is not None and dt.utcoffset() != local.replace(tzinfo=TZ).utcoffset():
+            raise ValueError()
+        return local.isoformat(timespec='minutes')
+    except ValueError:
+        raise Error('Use a Waterloo local date and time with minute precision.', 400, 'invalid_model_time')
+
 
 def _extract(text,state):
     def name(p):
@@ -24,9 +38,21 @@ def _extract(text,state):
     history=[{'role':m['role'],'content':m['text']} for m in state.get('chat',[])[-8:]]
     t=time.monotonic();message,usage=completion([{'role':'system','content':prompt}]+history+[{'role':'user','content':text}],[TOOL])
     try:
-        calls=message['tool_calls'];assert len(calls)==1 and calls[0]['function']['name']=='update_journey'
+        calls = message['tool_calls']
+        if not isinstance(calls, list) or len(calls) != 1 or calls[0]['function']['name'] != 'update_journey':
+            raise ValueError()
         args=json.loads(calls[0]['function']['arguments']);validate(args)
-    except (AssertionError,KeyError,TypeError,ValueError):raise Error('The AI returned an invalid planning request. Please rephrase; your previous plan was kept.',502)
+    except (KeyError,TypeError,ValueError):
+        error = Error('The AI returned an invalid planning request. Please rephrase; your previous plan was kept.',
+                      502, 'invalid_tool_output')
+        error.usage = usage
+        raise error
+    if args['time'] not in (None, 'now'):
+        try:
+            args['time'] = local_minute(args['time'])
+        except Error as error:
+            error.usage = usage
+            raise
     return args,{'tool':'understand_request','prompt_version':PROMPT_VERSION,'model_ms':round((time.monotonic()-t)*1000),'usage':usage}
 
 def extract(text,state):
@@ -34,8 +60,8 @@ def extract(text,state):
     start=time.monotonic()
     try:
         args,trace=_extract(text,state)
-    except Exception:
-        model_event(PROMPT_VERSION,start,'error',{})
+    except Exception as error:
+        model_event(PROMPT_VERSION,start,'error',getattr(error,'usage',{}))
         raise
     model_event(PROMPT_VERSION,start,'success',trace['usage'])
     return args,trace

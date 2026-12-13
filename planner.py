@@ -49,7 +49,7 @@ def completion(messages, tools=None, *, temperature=None):
     except urllib.error.HTTPError as e:
         code=e.code;e.close()
         reason={401:'API key 无效或未授权',403:'模型访问被拒绝',404:'模型名或 API 地址不正确',429:'额度不足或请求频率过高'}.get(code,'模型服务错误')
-        raise Error(f'{reason} (HTTP {code})',502)
+        raise Error(f'{reason} (HTTP {code})',502,f'provider_http_{code}')
     except (TimeoutError,socket.timeout): raise Error('LLM provider timed out',504,'model_timeout')
     except urllib.error.URLError as e:
         if isinstance(e.reason,(TimeoutError,socket.timeout)):raise Error('LLM provider timed out',504,'model_timeout')

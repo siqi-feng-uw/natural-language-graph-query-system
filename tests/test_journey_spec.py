@@ -110,3 +110,19 @@ class EvaluationReporting(unittest.TestCase):
                     self.assertEqual(report['exceptions'], {'TimeoutError': 1})
                     self.assertEqual(report['mismatches'], 89-hits)
                     self.assertEqual(report['fields']['destination']['correct'], hits)
+
+
+class ExtractionDiagnostics(unittest.TestCase):
+    def test_equivalent_local_times(self):
+        for suffix in ('', ':00', ':00-04:00'):
+            self.assertEqual(agent.local_minute('2027-07-12T18:15' + suffix), '2027-07-12T18:15')
+        for suffix in (':35', '-05:00', '+00:00'):
+            with self.assertRaises(Error):
+                agent.local_minute('2027-07-12T18:15' + suffix)
+
+    def test_invalid_tool_response_keeps_usage(self):
+        with patch.object(agent, 'completion', return_value=({'tool_calls': []}, {'prompt_tokens': 8})):
+            with self.assertRaises(Error) as caught:
+                agent.extract('Walk downtown', {})
+        self.assertEqual(caught.exception.code, 'invalid_tool_output')
+        self.assertEqual(caught.exception.usage['prompt_tokens'], 8)

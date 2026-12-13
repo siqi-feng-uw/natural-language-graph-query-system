@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import journey_agent as agent
+from core import Error
 from model_config import current, public
 from planner import completion
 
@@ -122,15 +123,20 @@ def main():
         for trial in range(3):
             state = context(case)
             row = dict(case=case['id'], trial=trial+1, passed=False)
+            stage = 'extract'
             try:
                 with patch.object(agent,'now_local',return_value=CLOCK), patch.object(agent,'completion',partial(completion,temperature=temperature)):
                     args, trace = agent.extract(case['text'],state)
                 row.update(usage=trace['usage'], model_ms=trace.get('model_ms'))
+                stage = 'score'
                 actual, errors = score(case,state,args)
                 row.update(passed=not errors, prediction=actual, errors=sorted(errors))
                 predictions.append(actual)
             except Exception as exc:
-                row['error'] = type(exc).__name__
+                row['stage'] = stage
+                row['error'] = exc.code if isinstance(exc, Error) else type(exc).__name__
+                if getattr(exc, 'usage', None):
+                    row['usage'] = exc.usage
             rows.append(row)
         agreement += len(predictions)==3 and predictions[0]==predictions[1]==predictions[2]
     accuracy = sum(row['passed'] for row in rows)/len(rows)
