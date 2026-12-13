@@ -126,3 +126,23 @@ class ExtractionDiagnostics(unittest.TestCase):
                 agent.extract('Walk downtown', {})
         self.assertEqual(caught.exception.code, 'invalid_tool_output')
         self.assertEqual(caught.exception.usage['prompt_tokens'], 8)
+
+
+class HoldoutIntegrity(unittest.TestCase):
+    def test_frozen_inputs_and_expected_patches(self):
+        from journey_eval import HOLDOUT
+        self.assertEqual(len(HOLDOUT), 20)
+        self.assertEqual(len({c['id'] for c in CASES + HOLDOUT}), 50)
+        self.assertEqual(len({c['text'].casefold() for c in CASES + HOLDOUT}), 50)
+        for c in HOLDOUT:
+            with self.subTest(case=c['id']):
+                state = context(c)
+                self.assertEqual('agent_plan' in state, 'prior' in c)
+                values = dict(c['expect'])
+                if values.get('question'):
+                    values['question'] = 'Please clarify.'
+                args = update(**values)
+                if c['id'] == 118:
+                    args['clear'] = ['max_walk_minutes']
+                agent.validate(args)
+                self.assertEqual(score(c, state, args)[1], set())

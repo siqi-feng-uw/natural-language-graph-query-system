@@ -33,6 +33,12 @@ variable "secret_ids" {
   type        = map(string)
   default     = {}
   description = "Existing Secret Manager IDs keyed by GEOAPIFY_API_KEY and LLM_API_KEY."
+  validation {
+    condition = alltrue([for key, id in var.secret_ids :
+      contains(["LLM_API_KEY", "GEOAPIFY_API_KEY"], key) && can(regex("^[A-Za-z0-9_-]{1,255}$", id))
+    ])
+    error_message = "Only the two provider secret names and simple Secret Manager IDs are supported."
+  }
 }
 provider "google" {
   project = var.project
@@ -47,7 +53,7 @@ resource "google_service_account" "journey" {
   account_id = "journey-evaluation"
 }
 resource "google_secret_manager_secret_iam_member" "read" {
-  for_each  = var.secret_ids
+  for_each  = var.image == "" ? {} : var.secret_ids
   secret_id = each.value
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.journey.email}"
@@ -60,7 +66,7 @@ resource "google_cloud_run_v2_service" "journey" {
   depends_on          = [google_secret_manager_secret_iam_member.read]
   lifecycle {
     precondition {
-      condition     = startswith(var.public_url, "https://") && var.model != "" && alltrue([for k in ["LLM_API_KEY", "GEOAPIFY_API_KEY"] : contains(keys(var.secret_ids), k)])
+      condition     = can(regex("^https://[A-Za-z0-9.-]+$", var.public_url)) && trimspace(var.model) != "" && alltrue([for k in ["LLM_API_KEY", "GEOAPIFY_API_KEY"] : contains(keys(var.secret_ids), k)])
       error_message = "Set the canonical HTTPS URL, model name and both provider secret IDs."
     }
   }

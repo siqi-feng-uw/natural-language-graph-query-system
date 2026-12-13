@@ -1,8 +1,15 @@
 # Waterloo Journey Agent
 
-Plan trips in Waterloo using English or Chinese. The model extracts trip constraints.
-The server preserves them across follow-ups, checks route feasibility, and asks you
-to confirm place matches before routing.
+A bilingual trip planner for Waterloo. Ask “Take transit to Conestoga Mall. If
+it takes over 45 minutes, check driving too.” Then change the limit in Chinese
+with “改成半小时”. The agent keeps the destination, checks transit schedules
+and calls driving directions only when the condition is met.
+
+[Model comparison](#independent-model-comparison) · [Architecture](#platform-verification) · [Deployment checks](https://github.com/siqi-feng-uw/natural-language-graph-query-system/actions/runs/49146938744)
+
+On 20 held-out requests repeated three times, GPT-5.4-mini matched 59/60
+expected plans with 1.24 s P95 model latency. The server checks route
+constraints separately.
 
 [Try the public demo](https://natural-language-graph-query-system.onrender.com)
 with: **Walk from Waterloo Public Library Main to University of Waterloo.**
@@ -41,6 +48,24 @@ results. Remaining errors concerned transfer preferences (3), mode comparison
 (1) and removal of a walking limit (1). These runs measure constraint extraction
 and state updates only. The separate release configuration check blocked deployment.
 
+### Independent model comparison
+
+[20 new requests](data/journey-holdout.json) × 3 calls per model, frozen at
+`1f32256` before the [paired evaluation](https://github.com/siqi-feng-uw/natural-language-graph-query-system/actions/runs/49149216923).
+Both used journey-v2 and provider sampling defaults. Six follow-ups used a
+fixed prior state. Each trial checks the full merged plan including clarification.
+
+| Model | Matches | 3/3 correct cases | Median | P95 | Total tokens |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| gpt-4.1-mini | 60/60 | 20/20 | 1.48 s | 2.12 s | 59,880 |
+| gpt-5.4-mini | 59/60 | 19/20 | 0.89 s | 1.24 s | 65,524 |
+
+One gpt-5.4-mini trial asked an unnecessary question when comparing driving
+and transit by distance. P95 covers the model call only. The two jobs ran
+sequentially, and 20 prompts are too few to establish an accuracy advantage.
+This test does not evaluate route quality. To reproduce the summary, pass the
+two extracted holdout JSON files to `python scripts/compare_holdout.py`.
+
 ### Decision rules
 
 For conditional driving, compare the fastest **feasible** transit duration in seconds
@@ -52,11 +77,13 @@ unspecified. Follow-ups change only the named constraints and retain confirmed p
 
 [Review the bilingual evaluation cases](data/journey-evaluation-cases.md).
 Score extraction, deterministic route decisions, and full conversations separately.
-Live extraction scores require a configured provider. Run `python journey_eval.py`:
-30 cases × 3 independent trials; expected 90 calls. Temperature defaults to zero;
-use `--omit-temperature` only for models that reject it. USD estimates require
-documented input/output/cached per-million rates and RATE_DATE. The CI live job
-uses the model-evaluation environment. The 90% gate counts every trial, including
+CI runs offline regression checks for documentation, tests, reporting and
+Terraform-only changes. Application and prompt changes trigger 90 live calls
+on same-repository PRs and again on main before deployment. Comparison runs
+require manual dispatch with `compare` enabled (120 calls). The standard live
+job reads `LLM_MODEL` from the model-evaluation environment and uses the same
+sampling defaults as production (`python journey_eval.py --omit-temperature`).
+The 90% gate counts every trial, including
 exceptions. The report separates exceptions, incorrect predictions and unexpected
 changes to unmentioned fields. Field accuracy uses explicitly labeled trials. Never approve secrets on unreviewed branches.
 
@@ -114,6 +141,10 @@ image and deploy the matching source commit via the Render deploy hook.
 Set production environment secret RENDER_DEPLOY_HOOK and variable PUBLIC_URL;
 turn off Render's independent auto-deploy before enabling the gate. The smoke
 check requires the expected commit, healthy dependencies, and real place matches.
+Six local Terraform plan tests passed with a mocked Google provider.
+They check bootstrap permissions, scaling bounds, the startup probe, image
+pinning, secret access and URL validation. No GCP resources were provisioned.
+Run `terraform test` after initialization in `ops/cloud` with Terraform 1.7+.
 Cloud Run configuration lives in ops/cloud. Initialize the registry with
 image empty, push an image, then supply its digest, canonical URL, model, and
 existing Secret Manager IDs. Use an authorized sandbox project, verify the

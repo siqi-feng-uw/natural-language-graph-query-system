@@ -1,0 +1,22 @@
+[
+  {"id":101,"empty":true,"text":"I'm at UW. Take me on foot to Waterloo Public Library Main.","expect":{"origin":"uw","destination":"library","modes":["walk"]}},
+  {"id":102,"empty":true,"text":"从滑铁卢大学开车去 Conestoga Mall，按距离最短排序。","expect":{"origin":"uw","destination":"mall","modes":["drive"],"preference":"shortest"}},
+  {"id":103,"empty":true,"text":"Leave Conestoga Mall tomorrow at 7:15 am for UW by transit.","expect":{"origin":"mall","destination":"uw","time":"2027-05-04T07:15","modes":["transit"]}},
+  {"id":104,"empty":true,"text":"我在 Waterloo Public Library Main，明天下午两点半之前要坐公交到滑铁卢大学。","expect":{"origin":"library","destination":"uw","time_kind":"arrive","time":"2027-05-04T14:30","modes":["transit"]}},
+  {"id":105,"text":"No ION, and I can manage one transfer at most.","expect":{"avoid_rail":true,"max_transfers":1}},
+  {"id":106,"text":"所有路段加起来最多步行一刻钟，尽量少换乘。","expect":{"max_walk_minutes":15,"preference":"fewest_transfers"}},
+  {"id":107,"text":"Compare going by car with transit and rank by shortest distance.","expect":{"modes":["drive","transit"],"preference":"shortest"}},
+  {"id":108,"text":"先看公交，超过半小时就再查驾车。","expect":{"fallback_drive_over_minutes":30}},
+  {"id":109,"text":"Show driving as a backup only if transit takes longer than an hour and a quarter.","expect":{"fallback_drive_over_minutes":75}},
+  {"id":110,"text":"坐 bus 不换乘，total walking 最多 8 minutes。","expect":{"max_transfers":0,"max_walk_minutes":8}},
+  {"id":111,"text":"Leave at 6:05 this evening. I prefer less walking.","expect":{"time":"2027-05-03T18:05","preference":"least_walking"}},
+  {"id":112,"text":"查公交，路上时间太长就换成开车，具体多久我还没有决定。","expect":{"question":true}},
+  {"id":113,"text":"Can you guarantee a wheelchair-accessible vehicle?","expect":{"question":true}},
+  {"id":114,"text":"帮我规划一条中途在咖啡店停一下的路线。","expect":{"question":true}},
+  {"id":115,"prior":105,"text":"Actually the train is fine, but keep my transfer limit.","expect":{"avoid_rail":false,"max_transfers":1}},
+  {"id":116,"prior":106,"text":"步行上限改为十二分钟，其他要求不变。","expect":{"max_walk_minutes":12,"preference":"fewest_transfers"}},
+  {"id":117,"prior":108,"text":"Make the cutoff 38 minutes instead.","expect":{"fallback_drive_over_minutes":38}},
+  {"id":118,"prior":110,"text":"不用限制步行时间了，仍然得直达。","expect":{"max_walk_minutes":null,"max_transfers":0}},
+  {"id":119,"prior":111,"text":"Keep that time but make it an arrival deadline instead.","expect":{"time_kind":"arrive","time":"2027-05-03T18:05","preference":"least_walking"}},
+  {"id":120,"prior":105,"text":"改从 Waterloo Public Library Main 出发，不改终点和其他要求。","expect":{"origin":"library","destination":"mall","avoid_rail":true,"max_transfers":1}}
+]

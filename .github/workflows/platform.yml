@@ -1,9 +1,19 @@
 name: Journey platform
-on: [pull_request, push, workflow_dispatch]
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+    inputs:
+      compare:
+        description: Run the frozen holdout on both models (120 calls)
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   regression:
+    outputs:
+      runtime: ${{ steps.scope.outputs.runtime }}
     runs-on: ubuntu-latest
     services:
       redis:
@@ -13,15 +23,47 @@ jobs:
       TEST_REDIS_URL: redis://localhost:6379/15
     steps:
       - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - id: scope
+        env:
+          DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 scripts/ci_scope.py >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
       - run: pip install -r requirements.txt ruff==0.11.13
       - run: ruff check --select E9,F63,F7,F82 .
       - run: make test && node tests/geolocation.test.js
       - run: docker build -t journey:ci .
-  live:
-    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+  comparison:
+    if: github.event_name == 'workflow_dispatch' && inputs.compare
+    needs: regression
     runs-on: ubuntu-latest
+    environment: model-evaluation
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        model: [gpt-4.1-mini, gpt-5.4-mini]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install -r requirements.txt
+      - name: Evaluate unseen requests with production sampling defaults
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_MODEL: ${{ matrix.model }}
+        run: python journey_eval.py --holdout --omit-temperature --out reports/holdout.json
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('reports/holdout.json') != ''
+        with: {name: 'holdout-${{ matrix.model }}', path: reports/holdout.json}
+  live:
+    runs-on: ubuntu-latest
+    if: >-
+      (github.event_name == 'workflow_dispatch' && !inputs.compare) ||
+      (needs.regression.outputs.runtime == 'true' &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)))
     needs: regression
     environment: model-evaluation
     steps:
@@ -38,7 +80,7 @@ jobs:
             echo "::error::Set the LLM_API_KEY secret and LLM_MODEL variable in model-evaluation."
             exit 1
           fi
-      - run: python journey_eval.py --threshold .90
+      - run: python journey_eval.py --threshold .90 --omit-temperature
         env:
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
           LLM_MODEL: ${{ vars.LLM_MODEL }}
@@ -59,8 +101,8 @@ jobs:
             exit 1
           fi
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [live, replica]
+    if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.regression.outputs.runtime == 'true' && needs.live.result == 'success'
+    needs: [regression, live, replica]
     runs-on: ubuntu-latest
     permissions: {contents: read, packages: write}
     environment: production
@@ -110,8 +152,8 @@ jobs:
       - uses: grafana/setup-k6-action@v1
       - name: Collect synthetic HTTP metrics
         run: |
-          for i in {1..60}; do curl -fsS http://127.0.0.1:10000/healthz && break; sleep 2; done
-          for i in {1..4}; do USERS=20 LOAD_PORT=10000 k6 run scripts/load.js; sleep 6; done
+          for _ in {1..60}; do curl -fsS http://127.0.0.1:10000/healthz && break; sleep 2; done
+          for _ in {1..4}; do USERS=20 LOAD_PORT=10000 k6 run scripts/load.js; sleep 6; done
           curl -fsS http://localhost:9090/api/v1/query --data-urlencode 'query=journey_http_seconds_count{route="/api/navigation",status="200"}' | python -c 'import json,sys;assert json.load(sys.stdin)["data"]["result"]'
       - name: Capture the provisioned dashboard
         run: |
