@@ -16,6 +16,7 @@ from planner import completion
 
 ROOT = Path(__file__).parent
 CASES = json.loads((ROOT / 'data/journey-cases.json').read_text())
+HOLDOUT = json.loads((ROOT / 'data/journey-holdout.json').read_text())
 CLOCK = datetime.fromisoformat('2027-05-03T08:00:00-04:00')
 PLACES = {'uw': ['uw', 'university of waterloo', '滑铁卢大学'],
           'mall': ['conestoga mall'], 'library': ['waterloo public library main',
@@ -31,10 +32,10 @@ def place(name):
 
 def context(case):
     # An explicitly supplied journey starts without previously confirmed endpoints.
-    explicit = case['id'] in (1, 2, 3, 4, 10, 28)
+    explicit = case.get('empty') or case['id'] in (1, 2, 3, 4, 10, 28)
     state = {} if explicit else {'origin': {'name': 'UW'}, 'destination': {'name': 'Conestoga Mall'}}
     if case.get('prior'):
-        previous = CASES[case['prior'] - 1]
+        previous = next(c for c in CASES + HOLDOUT if c['id'] == case['prior'])
         state['agent_plan'] = dict(agent.DEFAULT, **{k:v for k,v in previous['expect'].items() if k in agent.DEFAULT})
         state['chat'] = [{'role':'user', 'text':previous['text']}]
     if case['id'] == 30:
@@ -111,14 +112,16 @@ def main():
     parser.add_argument('--out', default='reports/journey-live.json')
     parser.add_argument('--threshold', type=float, default=.90)
     parser.add_argument('--omit-temperature', action='store_true')
+    parser.add_argument('--holdout', action='store_true')
     opt = parser.parse_args()
+    cases = HOLDOUT if opt.holdout else CASES
     if not 0 <= opt.threshold <= 1:
         parser.error('threshold must be between 0 and 1')
     if not public()['configured']:
         parser.exit(2, 'Configure LLM_MODEL and provider access before running live evaluation.\n')
     temperature = None if opt.omit_temperature else 0
     rows, agreement = [], 0
-    for case in CASES:
+    for case in cases:
         predictions = []
         for trial in range(3):
             state = context(case)
@@ -140,11 +143,12 @@ def main():
             rows.append(row)
         agreement += len(predictions)==3 and predictions[0]==predictions[1]==predictions[2]
     accuracy = sum(row['passed'] for row in rows)/len(rows)
-    fields, unexpected = field_scores(rows, CASES)
+    fields, unexpected = field_scores(rows, cases)
     exceptions = Counter(row['error'] for row in rows if 'error' in row)
     scored = len(rows) - sum(exceptions.values())
     report = dict(model=current()['model'], prompt=agent.PROMPT_VERSION, temperature=temperature,
-                  cases=len(CASES), accuracy=accuracy, agreement=agreement/len(CASES),
+                  split='holdout' if opt.holdout else 'development',
+                  cases=len(cases), accuracy=accuracy, agreement=agreement/len(cases),
                   threshold=opt.threshold, passed=accuracy >= opt.threshold,
                   scored=scored, exceptions=dict(exceptions),
                   mismatches=sum(not r['passed'] and 'error' not in r for r in rows),
