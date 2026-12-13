@@ -1,8 +1,15 @@
 # Waterloo Journey Agent
 
-Plan trips in Waterloo using English or Chinese. The model extracts trip constraints.
-The server preserves them across follow-ups, checks route feasibility, and asks you
-to confirm place matches before routing.
+A bilingual trip planner for Waterloo. Ask “Take transit to Conestoga Mall. If
+it takes over 45 minutes, check driving too.” Then change the limit in Chinese
+with “改成半小时”. The agent keeps the destination, checks transit schedules
+and calls driving directions only when the condition is met.
+
+[Model comparison](#independent-model-comparison) · [Architecture](#platform-verification) · [Deployment checks](https://github.com/siqi-feng-uw/natural-language-graph-query-system/actions/runs/49146938744)
+
+On 20 held-out requests repeated three times, GPT-5.4-mini matched 59/60
+expected plans with 1.24 s P95 model latency. The server checks route
+constraints separately.
 
 [Try the public demo](https://natural-language-graph-query-system.onrender.com)
 with: **Walk from Waterloo Public Library Main to University of Waterloo.**
@@ -70,11 +77,13 @@ unspecified. Follow-ups change only the named constraints and retain confirmed p
 
 [Review the bilingual evaluation cases](data/journey-evaluation-cases.md).
 Score extraction, deterministic route decisions, and full conversations separately.
-Live extraction scores require a configured provider. Run `python journey_eval.py`:
-30 cases × 3 independent trials; expected 90 calls. Temperature defaults to zero;
-use `--omit-temperature` only for models that reject it. USD estimates require
-documented input/output/cached per-million rates and RATE_DATE. The CI live job
-uses the model-evaluation environment. The 90% gate counts every trial, including
+CI runs offline regression checks for documentation, tests, reporting and
+Terraform-only changes. Application and prompt changes trigger 90 live calls
+on same-repository PRs and again on main before deployment. Comparison runs
+require manual dispatch with `compare` enabled (120 calls). The standard live
+job reads `LLM_MODEL` from the model-evaluation environment and uses the same
+sampling defaults as production (`python journey_eval.py --omit-temperature`).
+The 90% gate counts every trial, including
 exceptions. The report separates exceptions, incorrect predictions and unexpected
 changes to unmentioned fields. Field accuracy uses explicitly labeled trials. Never approve secrets on unreviewed branches.
 
