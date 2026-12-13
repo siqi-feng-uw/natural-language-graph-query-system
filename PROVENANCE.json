@@ -1,0 +1,36 @@
+[
+  {
+    "source": "ECE 650 A3/graph.cpp",
+    "copy": "engine/graph.cpp",
+    "sha256": "a6ec6129ceaff79657f75a94ce4283985c5cc201fbc8fc83783636ce6d6b75d7"
+  },
+  {
+    "source": "ECE 650 A3/graph.h",
+    "copy": "engine/graph.h",
+    "sha256": "be7864acac48d491de28f6aea463f0ab6ea3adc0e4c81ed3d3a500cb7c7e3d9a"
+  },
+  {
+    "source": "ECE 650 A3/rgen.cpp",
+    "copy": "generator/rgen.cpp",
+    "sha256": "9bfbc0382f3193aa660af8f02019dc9d43a02f61792cb7e831056d3e95f6566d",
+    "modification": "Exit after one complete street batch instead of sleeping and looping."
+  },
+  {
+    "source": "ECE 650 A3/geometry.h",
+    "copy": "generator/geometry.h",
+    "sha256": "a315a53edababc86750db178d8579f0f34daf080593e08a27b22be5ab05b67ab",
+    "modification": "Unmodified copy."
+  },
+  {
+    "source": "ECE 650 A3/options.h",
+    "copy": "generator/options.h",
+    "sha256": "e0aa2d09a9bb94cf1d0b5db2a92c712c0a5c017a168dfbf693c41162649d2c58",
+    "modification": "Unmodified copy."
+  },
+  {
+    "source": "ECE 650 A3/ece650-a1.py",
+    "copy": "generator/ece650-a1.py",
+    "sha256": "6bbf1758e4305de2066f89f69462a5dec5ed53947d63ba5f5a1b016251a82f6d",
+    "modification": "Unmodified copy."
+  }
+]
