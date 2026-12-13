@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import math
 from collections import Counter
 from datetime import datetime
 from functools import partial
@@ -66,53 +67,85 @@ def score(case, state, args):
     return actual, {key for key in expected if actual[key] != expected[key]}
 
 
+def estimate_cost(rows, pricing):
+    if not pricing.get('RATE_DATE'):
+        return None
+    cost = 0
+    for row in rows:
+        u = row.get('usage') or {}
+        try:
+            cached = (u.get('prompt_tokens_details') or {}).get('cached_tokens', 0)
+            counts = (u['prompt_tokens'] - cached, cached, u['completion_tokens'])
+            for count, key in zip(counts, ('INPUT_USD_PER_M', 'CACHED_USD_PER_M', 'OUTPUT_USD_PER_M')):
+                if type(count) is not int or count < 0:
+                    return None
+                if count:
+                    rate = float(pricing[key])
+                    if not math.isfinite(rate) or rate < 0:
+                        return None
+                    cost += count * rate / 1e6
+        except (TypeError, KeyError, ValueError, AttributeError):
+            return None
+    return cost
+
+
+def field_scores(rows, cases):
+    # Keep explicit labels separate from unchanged/default fields.
+    labels = {case['id']: case['expect'] for case in cases}
+    totals, wrong, unexpected = Counter(), Counter(), Counter()
+    for row in rows:
+        expected = labels[row['case']]
+        totals.update(expected.keys())
+        if 'error' in row:
+            wrong.update(expected.keys())
+        else:
+            for key in row['errors']:
+                (wrong if key in expected else unexpected)[key] += 1
+    return ({k: dict(correct=n-wrong[k], total=n, accuracy=(n-wrong[k])/n)
+             for k, n in totals.items()}, dict(unexpected))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--out', default='reports/journey-live.json')
     parser.add_argument('--threshold', type=float, default=.90)
     parser.add_argument('--omit-temperature', action='store_true')
     opt = parser.parse_args()
+    if not 0 <= opt.threshold <= 1:
+        parser.error('threshold must be between 0 and 1')
     if not public()['configured']:
         parser.exit(2, 'Configure LLM_MODEL and provider access before running live evaluation.\n')
     temperature = None if opt.omit_temperature else 0
-    rows, agreement, correct, totals = [], 0, Counter(), Counter()
+    rows, agreement = [], 0
     for case in CASES:
         predictions = []
         for trial in range(3):
             state = context(case)
             row = dict(case=case['id'], trial=trial+1, passed=False)
-            errors = set(case['expect'])
             try:
                 with patch.object(agent,'now_local',return_value=CLOCK), patch.object(agent,'completion',partial(completion,temperature=temperature)):
                     args, trace = agent.extract(case['text'],state)
+                row.update(usage=trace['usage'], model_ms=trace.get('model_ms'))
                 actual, errors = score(case,state,args)
-                row.update(passed=not errors, prediction=actual, errors=sorted(errors), usage=trace['usage'])
+                row.update(passed=not errors, prediction=actual, errors=sorted(errors))
                 predictions.append(actual)
             except Exception as exc:
                 row['error'] = type(exc).__name__
             rows.append(row)
-            for key in case['expect']:
-                totals[key] += 1
-                correct[key] += key not in errors
         agreement += len(predictions)==3 and predictions[0]==predictions[1]==predictions[2]
     accuracy = sum(row['passed'] for row in rows)/len(rows)
+    fields, unexpected = field_scores(rows, CASES)
+    exceptions = Counter(row['error'] for row in rows if 'error' in row)
+    scored = len(rows) - sum(exceptions.values())
     report = dict(model=current()['model'], prompt=agent.PROMPT_VERSION, temperature=temperature,
                   cases=len(CASES), accuracy=accuracy, agreement=agreement/len(CASES),
-                  fields={k:dict(correct=correct[k],total=n) for k,n in totals.items()}, rows=rows)
-    # Rates in USD per million tokens. Missing prices/usage must remain unknown.
-    cost = 0
-    for row in rows:
-        u = row.get('usage',{})
-        try:
-            cached = u.get('prompt_tokens_details',{}).get('cached_tokens',0)
-            cost += ((u['prompt_tokens']-cached)*float(os.environ['INPUT_USD_PER_M'])+
-                     (cached*float(os.environ['CACHED_USD_PER_M']) if cached else 0)+
-                     u['completion_tokens']*float(os.environ['OUTPUT_USD_PER_M']))/1e6
-        except (TypeError, KeyError, ValueError):
-            cost = None
-            break
-    report['estimated_usd'] = cost
+                  threshold=opt.threshold, passed=accuracy >= opt.threshold,
+                  scored=scored, exceptions=dict(exceptions),
+                  mismatches=sum(not r['passed'] and 'error' not in r for r in rows),
+                  fields=fields, unexpected_changes=unexpected, rows=rows)
     report['pricing']={k:os.getenv(k) for k in ('INPUT_USD_PER_M','OUTPUT_USD_PER_M','CACHED_USD_PER_M','RATE_DATE')}
+    report['estimated_usd'] = estimate_cost(rows, report['pricing'])
+    print(f"{scored} scored, {report['mismatches']} mismatches, {len(rows)-scored} exceptions")
     Path(opt.out).parent.mkdir(exist_ok=True,parents=True)
     Path(opt.out).write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
     print(f'{len(rows)} trials, accuracy {accuracy:.1%}, agreement {report["agreement"]:.1%}')

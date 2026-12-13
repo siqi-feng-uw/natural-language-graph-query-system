@@ -40,8 +40,9 @@ Live extraction scores require a configured provider. Run `python journey_eval.p
 30 cases × 3 independent trials; expected 90 calls. Temperature defaults to zero;
 use `--omit-temperature` only for models that reject it. USD estimates require
 documented input/output/cached per-million rates and RATE_DATE. The CI live job
-uses the protected model-evaluation environment; configure required checks in
-GitHub separately. Never approve secrets on unreviewed branches.
+uses the model-evaluation environment. The 90% gate counts every trial, including
+exceptions. The report separates exceptions, incorrect predictions and unexpected
+changes to unmentioned fields. Field accuracy uses explicitly labeled trials. Never approve secrets on unreviewed branches.
 
 ### Platform verification
 
@@ -69,7 +70,7 @@ GitHub Actions also passed Docker build, real Redis regression tests, kind pod
 replacement and an isolated CPU-load HPA check (at least three ready app replicas
 from two). HPA used a local metrics server and an offline liveness-based readiness
 override; provider reachability was not part of that experiment.
-[Verification run](https://github.com/ebddejd/natural-language-graph-query-system/actions/runs/45896160461).
+[Verification run](https://github.com/siqi-feng-uw/natural-language-graph-query-system/actions/runs/45896160461).
 The live extraction gate failed for missing provider configuration, so release was skipped.
 
 ![Grafana during simulated HTTP navigation traffic](reports/grafana-synthetic.png)

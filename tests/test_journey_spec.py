@@ -62,3 +62,51 @@ class JourneySpecification(unittest.TestCase):
     def test_future_clock_used_by_grader(self):
         case = CASES[4]
         self.assertFalse(score(case,context(case),update(time='2027-05-04T09:00',time_kind='arrive'))[1])
+
+
+class EvaluationReporting(unittest.TestCase):
+    def test_explicit_labels_and_unexpected_changes(self):
+        from journey_eval import field_scores
+        rows = [dict(case=1, errors=['max_transfers', 'origin']),
+                dict(case=1, errors=[]), dict(case=1, error='TimeoutError')]
+        fields, unexpected = field_scores(rows, CASES)
+        self.assertEqual(unexpected, {'max_transfers': 1})
+        self.assertEqual(fields['origin']['accuracy'], 1/3)
+        self.assertEqual(fields['destination']['correct'], 2)
+        self.assertEqual(fields['modes']['total'], 3)
+
+    def test_unknown_cost_stays_unknown(self):
+        from journey_eval import estimate_cost
+        prices = dict(INPUT_USD_PER_M='2', OUTPUT_USD_PER_M='4', CACHED_USD_PER_M='1')
+        usage = dict(prompt_tokens=100, completion_tokens=10, prompt_tokens_details={'cached_tokens': 20})
+        rows = [dict(usage=usage)]
+        self.assertIsNone(estimate_cost(rows, prices))
+        prices['RATE_DATE'] = '2026-12-01'
+        self.assertAlmostEqual(estimate_cost(rows, prices), 220 / 1e6)
+        self.assertIsNone(estimate_cost(rows + [{}], prices))
+        self.assertIsNone(estimate_cost(rows, dict(prices, INPUT_USD_PER_M='nan')))
+        usage['prompt_tokens_details'] = None
+        self.assertAlmostEqual(estimate_cost(rows, prices), 240 / 1e6)
+
+    def test_gate_counts_all_trials_including_exceptions(self):
+        import tempfile
+        from pathlib import Path
+        import journey_eval as ev
+
+        valid = (update(origin='UW', destination='Conestoga Mall'), {'usage': {}})
+        invalid = (update(origin='UW'), {'usage': {}})
+        fixtures = [dict(CASES[0]) for _ in range(30)]
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / 'report.json'
+            for hits in (81, 80):
+                predictions = [valid] * hits + [invalid] * (89-hits) + [TimeoutError()]
+                with self.subTest(hits=hits), patch.object(ev, 'CASES', fixtures), \
+                     patch.object(ev, 'public', return_value={'configured': True}), \
+                     patch.object(agent, 'extract', side_effect=predictions), \
+                     patch('sys.argv', ['journey_eval.py', '--out', str(output)]):
+                    self.assertEqual(ev.main(), int(hits < 81))
+                    report = json.loads(output.read_text())
+                    self.assertEqual(report['passed'], hits >= 81)
+                    self.assertEqual(report['exceptions'], {'TimeoutError': 1})
+                    self.assertEqual(report['mismatches'], 89-hits)
+                    self.assertEqual(report['fields']['destination']['correct'], hits)

@@ -29,6 +29,22 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
       - run: pip install -r requirements.txt
+      - name: Check evaluation environment
+        env:
+          HAS_KEY: ${{ secrets.LLM_API_KEY != '' }}
+          HAS_MODEL: ${{ vars.LLM_MODEL != '' }}
+          HAS_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK != '' }}
+        run: |
+          failed=0
+          if [[ "$HAS_HOOK" == true ]]; then
+            echo "::error::Move RENDER_DEPLOY_HOOK from model-evaluation to production before evaluating PRs."
+            failed=1
+          fi
+          if [[ "$HAS_KEY" != true || "$HAS_MODEL" != true ]]; then
+            echo "::error::Set the LLM_API_KEY secret and LLM_MODEL variable in model-evaluation."
+            failed=1
+          fi
+          exit "$failed"
       - run: python journey_eval.py --threshold .90
         env:
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
@@ -38,7 +54,7 @@ jobs:
           RATE_DATE: ${{ vars.RATE_DATE }}
           CACHED_USD_PER_M: ${{ vars.CACHED_USD_PER_M }}
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && hashFiles('reports/journey-live.json') != ''
         with: {name: live-journey-evaluation, path: reports/journey-live.json}
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
