@@ -1,5 +1,7 @@
 # Waterloo Journey Agent
 
+[![Launch Live Demo](docs/launch-demo.svg)](https://natural-language-graph-query-system.onrender.com)
+
 A bilingual trip planner for Waterloo. Ask “Take transit to Conestoga Mall. If
 it takes over 45 minutes, check driving too.” Then change the limit in Chinese
 with “改成半小时”. The agent keeps the destination, checks transit schedules
@@ -11,8 +13,7 @@ On 20 held-out requests repeated three times, GPT-5.4-mini matched 59/60
 expected plans with 1.24 s P95 model latency. The server checks route
 constraints separately.
 
-[Try the public demo](https://natural-language-graph-query-system.onrender.com)
-with: **Walk from Waterloo Public Library Main to University of Waterloo.**
+Try this request in the demo: **Walk from Waterloo Public Library Main to University of Waterloo.**
 A sleeping Render instance may take extra time to start.
 
 - [Agent workflow](journey_agent.py) and [navigation API](navigation.py)
